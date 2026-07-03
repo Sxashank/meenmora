@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mnemora</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Mnemora</h1>
+      <p class="subtitle">Passive memory capture</p>
+    </header>
+
+    <div class="stats">
+      <span class="count" id="captureCount">0</span>
+      <span class="label">pages captured</span>
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label" id="statusLabel">Active</span>
+      <label class="toggle">
+        <input type="checkbox" id="enableToggle" checked />
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
