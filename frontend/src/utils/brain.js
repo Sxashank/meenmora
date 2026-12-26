@@ -1,3 +1,4 @@
+import { asOf } from "./life.js";
 // The in-browser version of the backend: same steps, same answers' shapes, no server.
 // `embed(texts)` returns unit vectors and `store` keeps notes, so both can be swapped in tests.
 export const SAME_FACT = 0.78; // see find_conflict in backend/main.py for how this was measured
@@ -6,6 +7,7 @@ const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] 
 const STOP = new Set("a an and are as at be been but by can could did do does for from had has have he her his how i if in into is it its just me my no not of on or our she should so than that the their them then there these they this to us was we were what when where which who why will with would you your".split(" "));
 export const words = s => (s.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'-]*/gu) || []).filter(w => w.length > 1 && !STOP.has(w));
 export const sentences = s => s.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[\p{Lu}\p{N}"'(])/u).map(x => x.trim()).filter(Boolean);
+const DULL = new Set("today tomorrow tonight monday tuesday wednesday thursday friday saturday sunday call send meet need want going went said told have will about next last week month near with".split(" "));
 const stem = w => w.replace(/(ing|ed|es|s)$/, "");
 const overlap = (q, text) => { const t = new Set(words(text).map(stem)); return q.length ? q.filter(w => t.has(stem(w))).length / q.length : 0; };
 
@@ -29,10 +31,11 @@ export function createBrain({ embed, store, now = () => new Date(), id = () => c
   const drafts = new Map();
   const vector = async (title, content) => (await embed([`${title}: ${content}`]))[0];
   const ranked = (v, all, skip) => all.filter(m => m.id !== skip).map(m => ({ m, s: dot(v, m.vector) })).sort((a, b) => b.s - a.s);
-  const view = ({ vector: _, ...m }) => m;
+  const view = ({ vector: _, ...m }) => m.history ? { ...m, history: m.history.map(({ vector: __, ...h }) => h) } : m;
+  const last = m => m.updated_at || m.created_at;
   function suggest(data, v, all) {
     const near = ranked(v, all).filter(x => x.s > 0.5).slice(0, 3).flatMap(x => x.m.tags); if (near.length) return [...new Set(near)].slice(0, 2);
-    const c = {}; words(data.title).filter(w => w.length > 3 && !/\d/.test(w)).forEach(w => { c[w] = 1; }); return Object.keys(c).slice(0, 2);
+    const c = {}; words(data.title).filter(w => w.length > 3 && !/[\d'’]/.test(w) && !DULL.has(w)).forEach(w => { c[w] = 1; }); return Object.keys(c).slice(0, 2);
   }
   async function add(data, v) {
     const all = await store.all(), given = data.tags || [], tags = given.length ? given : suggest(data, v, all);
@@ -43,13 +46,15 @@ export function createBrain({ embed, store, now = () => new Date(), id = () => c
     async capture(raw) {
       const data = { ...raw, title: raw.title.trim(), content: raw.content.trim() }; if (!data.title || !data.content) throw new Error("Write something first");
       const v = await vector(data.title, data.content), best = ranked(v, await store.all())[0];
-      if (best?.s >= SAME_FACT) { const draft_id = id(), { m } = best; drafts.set(draft_id, { data, v }); return { status: "conflict", draft_id, conflict: { existing_id: m.id, existing_title: m.title, existing_content: m.content, existing_date: m.created_at, similarity: Math.round(best.s * 1000) / 1000, new_content: data.content } }; }
+      if (best?.s >= SAME_FACT) { const draft_id = id(), { m } = best; drafts.set(draft_id, { data, v }); return { status: "conflict", draft_id, conflict: { existing_id: m.id, existing_title: m.title, existing_content: m.content, existing_date: last(m), similarity: Math.round(best.s * 1000) / 1000, new_content: data.content } }; }
       return add(data, v);
     },
     async addAll(list) { const v = []; for (let i = 0; i < list.length; i += 8) v.push(...await embed(list.slice(i, i + 8).map(d => `${d.title}: ${d.content}`))); const ids = []; for (let i = 0; i < list.length; i++) ids.push((await add(list[i], v[i])).id); return ids; },
     async confirmUpdate(draft_id, existing_id) {
       const d = drafts.get(draft_id), old = await store.get(existing_id); if (!d || !old) throw new Error("That note is no longer there"); drafts.delete(draft_id);
-      await store.put({ ...old, title: d.data.title, content: d.data.content, vector: d.v, created_at: now().toISOString() }); return { id: existing_id, status: "updated" };
+      const at = now().toISOString();
+      // The old fact is kept with its dates, so the past can still be asked about
+      await store.put({ ...old, title: d.data.title, content: d.data.content, vector: d.v, updated_at: at, history: [...(old.history || []), { title: old.title, content: old.content, vector: old.vector, from: last(old), to: at }] }); return { id: existing_id, status: "updated" };
     },
     async confirmNew(draft_id) { const d = drafts.get(draft_id); if (!d) throw new Error("That note is no longer there"); drafts.delete(draft_id); return { ...await add(d.data, d.v), status: "saved" }; },
     async discardDraft(draft_id) { drafts.delete(draft_id); },
@@ -58,15 +63,24 @@ export function createBrain({ embed, store, now = () => new Date(), id = () => c
     async remove(mid) { await store.remove(mid); return { status: "success" }; },
     async list() {
       const all = await store.all();
-      return all.map(m => ({ ...view(m), related_memories: ranked(m.vector, all, m.id).filter(x => x.s >= RELATED).slice(0, 3).map(x => ({ id: x.m.id, title: x.m.title, source: x.m.source })) })).sort((a, b) => b.pinned - a.pinned || b.created_at.localeCompare(a.created_at));
+      return all.map(m => ({ ...view(m), related_memories: ranked(m.vector, all, m.id).filter(x => x.s >= RELATED).slice(0, 3).map(x => ({ id: x.m.id, title: x.m.title, source: x.m.source })) })).sort((a, b) => b.pinned - a.pinned || last(b).localeCompare(last(a)));
     },
-    async search(query) {
-      const all = await store.all(), none = { mode: "local", answer: all.length ? "None of your notes seem to answer that." : "You have no notes yet.", results: [], sources: [], also_found: [], confidence: "low" }; if (!all.length || !query.trim()) return none;
+    async search(query, at) {
+      const every = await store.all(), all = at ? asOf(every, at) : every, none = { mode: "local", answer: all.length ? "None of your notes seem to answer that." : "You have no notes yet.", results: [], sources: [], also_found: [], confidence: "low" }; if (!all.length || !query.trim()) return none;
       const v = (await embed([query]))[0], q = words(query), hits = all.map(m => ({ m, s: dot(v, m.vector) * 0.8 + overlap(q, m.title + " " + m.content + " " + m.tags.join(" ")) * 0.3 })).sort((a, b) => b.s - a.s), top = hits.filter(h => h.s >= Math.max(FOUND, hits[0].s * 0.72)).slice(0, 4); if (!top.length) return none;
       const lines = top.slice(0, 3).flatMap((h, r) => sentences(h.m.content).slice(0, 12).map(s => ({ h, s, r }))), lv = await embed(lines.map(l => `${l.h.m.title}: ${l.s}`));
       lines.forEach((l, i) => { l.score = dot(v, lv[i]) * 0.7 + overlap(q, l.s) * 0.25 - l.r * 0.03; }); lines.sort((a, b) => b.score - a.score);
-      const pick = lines.filter((l, i) => i < 2 && l.score > lines[0].score * 0.86), res = top.map(h => ({ id: h.m.id, title: h.m.title, content: h.m.content, source: h.m.source, score: Math.round(h.s * 1000) / 1000 }));
-      return { mode: "local", answer: pick.map(l => l.s).join(" "), results: res, sources: [...new Map(pick.map(l => [l.h.m.id, { id: l.h.m.id, quote: l.s }])).values()], also_found: [], confidence: top[0].s > 0.55 ? "high" : top[0].s > 0.38 ? "medium" : "low" };
+      const pick = lines.filter((l, i) => i < 2 && l.score > lines[0].score * 0.86), old = !at && pick[0].h.m.history?.at(-1), res = top.map(h => ({ id: h.m.id, title: h.m.title, content: h.m.content, source: h.m.source, score: Math.round(h.s * 1000) / 1000 }));
+      return { was: old ? { content: old.content, until: old.to } : null, mode: "local", answer: pick.map(l => l.s).join(" "), results: res, sources: [...new Map(pick.map(l => [l.h.m.id, { id: l.h.m.id, quote: l.s }])).values()], also_found: [], confidence: top[0].s > 0.55 ? "high" : top[0].s > 0.38 ? "medium" : "low" };
+    },
+    /** Notes that belong to a topic, for handing to another assistant. */
+    async gather(topic) { const all = await store.all(); if (!topic.trim()) return all.sort((a, b) => last(b).localeCompare(last(a))).slice(0, 10).map(view); const v = (await embed([topic]))[0], q = words(topic); return all.map(m => ({ m, s: dot(v, m.vector) + overlap(q, m.title + " " + m.content + " " + m.tags.join(" ")) * 0.3 })).filter(x => x.s > 0.22).sort((a, b) => b.s - a.s).slice(0, 12).map(x => view(x.m)); },
+    /** Puts back an export, or adds dated notes. Notes already here are left alone. */
+    async restore(list) {
+      const have = new Set((await store.all()).map(m => m.id)), text = x => `${x.title}: ${x.content}`, ok = list.filter(m => m && typeof m.title === "string" && typeof m.content === "string" && m.title.trim() && m.content.trim() && !have.has(m.id));
+      for (let i = 0; i < ok.length; i += 8) { const part = ok.slice(i, i + 8), v = await embed(part.map(text)); for (let j = 0; j < part.length; j++) { const m = part[j], history = (Array.isArray(m.history) ? m.history : []).filter(h => h?.content && h.from && h.to), hv = history.length ? await embed(history.map(text)) : [], date = !isNaN(Date.parse(m.created_at)) ? new Date(m.created_at).toISOString() : now().toISOString();
+        await store.put({ id: typeof m.id === "string" ? m.id : id(), title: m.title, content: m.content, source: m.source || "Note", url: /^https?:\/\//i.test(m.url || "") ? m.url : null, tags: Array.isArray(m.tags) && m.tags.length ? m.tags.map(String) : ["general"], created_at: date, ...(m.updated_at ? { updated_at: m.updated_at } : {}), pinned: m.pinned ? 1 : 0, vector: v[j], history: history.map((h, k) => ({ title: h.title || m.title, content: h.content, from: h.from, to: h.to, vector: hv[k] })) }); } }
+      return { restored: ok.length };
     },
     async stats() {
       const all = await store.all(), t = now(), days = new Set(all.map(m => day(m.created_at))), tags = {}, sources = {}; let streak = 0; const d = new Date(t); if (!days.has(day(d))) d.setDate(d.getDate() - 1); while (days.has(day(d))) { streak++; d.setDate(d.getDate() - 1); }

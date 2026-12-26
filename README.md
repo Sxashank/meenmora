@@ -1,6 +1,22 @@
 # Meenmora
 
-Notes you can ask questions. Write something down once, ask for it later in your own words, and get the sentence that answers you, with the note it came from. When a new note contradicts an old one, Meenmora stops and asks which is right.
+A memory for your life, not another chat. Write down what happened, the way you'd say it. Meenmora picks out the promises, people and dates, tells you when a fact has changed, and lets you go back to what you knew on any day.
+
+## How is this different from ChatGPT or Claude?
+
+They remember things too. But their memory exists to make *their* answers better, it stays inside each app, and you mostly get it back by asking. Meenmora is the memory itself, and it sits underneath whichever assistant you use.
+
+| | Chat assistants | Meenmora |
+|---|---|---|
+| What it's for | Answering you | Keeping your life straight |
+| Starts with | An empty chat box | Today: what you owe, what's coming to you, where to be |
+| When a fact changes | Usually keeps the latest | Asks which is right, and keeps the old one with its dates |
+| The past | Old conversations | A slider: your notes as they stood on that day |
+| Answers | Written by a model | Your own sentence, quoted, with the note it came from |
+| Where it lives | The company's servers | This browser, or your own computer |
+| Other AIs | Separate memories | One memory you can hand to any of them, note by note |
+
+It is not smarter than they are. It won't write an essay or reason about your notes. That's what the hand-over is for.
 
 ## Two ways to run it
 
@@ -10,11 +26,27 @@ Notes you can ask questions. Write something down once, ask for it later in your
 
 ## What it does
 
-- A board of sticky notes: drag, pan and pinch. Notes on the same subject are tied together.
-- Ask a question and the notes that answer it light up.
-- "Which one is right?" shows both versions side by side with the changed words marked.
-- PDFs are split into parts and stay together as one stack on the board.
-- Tags are suggested from notes you already have. Pin, edit, delete, filter, export to Markdown or JSON.
+- **Today:** promises you made, promises made to you, and dates, found in plain sentences. Tick them off.
+- **Still true?** Old notes about things that change, like prices and plans, come back for a check.
+- **Do you remember?** Three small cards a day, spaced further apart each time you get one right, so you remember it yourself.
+- **Board:** sticky notes you can drag, pan and pinch. Related notes are tied together.
+- **Time slider:** move the board to a past day, and ask questions as of that day.
+- **People:** everyone your notes mention, what you know, and what is open between you.
+- **Which one is right?** Both versions side by side with the changed words marked.
+- **Hand it to an AI:** pick the notes, see the exact text, copy. Notes that look private start unticked.
+- PDFs, tags, search, and a full JSON backup you can bring back.
+
+Promises, dates and people are found with written rules in English, so unusual phrasing can be missed. The time slider and restoring a backup are in the browser version only.
+
+## Use it from Claude and other AI apps
+
+With the backend running, `backend/mcp_server.py` lets any app that supports MCP search and save memories. Add this to that app's MCP settings:
+
+```json
+{"mcpServers": {"meenmora": {"command": "python", "args": ["C:/path/to/meenmora/backend/mcp_server.py"]}}}
+```
+
+It has no extra dependencies. Notes that look private are held back. What it does return goes to that AI app.
 
 ## Run it
 
@@ -54,7 +86,7 @@ Each new note is compared by meaning with the closest saved one. In a small chec
 
 ```bash
 cd frontend && npm test
-cd backend && pytest test_find_conflict.py test_conflict_resolution.py
+cd backend && pytest test_find_conflict.py test_conflict_resolution.py test_mcp_server.py
 ```
 
 ## Deploy

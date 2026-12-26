@@ -35,7 +35,7 @@ export default function Board({ notes, hits, onOpen, ref }) {
   const fly = to => { if (calm) { S.cam = to; paint(); } else { S.to = to; wake(); } };
   const fit = (list = [...S.n.keys()], max = 1) => {
     const P = list.map(i => S.n.get(i)).filter(Boolean), r = box.current?.getBoundingClientRect(); if (!P.length || !r) return;
-    const x0 = Math.min(...P.map(p => p.x)) - W / 2, x1 = Math.max(...P.map(p => p.x)) + W / 2, y0 = Math.min(...P.map(p => p.y)) - H / 2, y1 = Math.max(...P.map(p => p.y)) + H / 2, top = 78, low = list.length < S.n.size ? Math.min(330, r.height * 0.45) : 118, k = Math.min(max, (r.width - 32) / (x1 - x0), (r.height - top - low) / (y1 - y0));
+    const x0 = Math.min(...P.map(p => p.x)) - W / 2, x1 = Math.max(...P.map(p => p.x)) + W / 2, y0 = Math.min(...P.map(p => p.y)) - H / 2, y1 = Math.max(...P.map(p => p.y)) + H / 2, top = r.width < 720 ? 176 : 118, low = list.length < S.n.size ? Math.min(330, r.height * 0.45) : 118, k = Math.min(max, (r.width - 32) / (x1 - x0), (r.height - top - low) / (y1 - y0));
     fly({ k: Math.max(0.22, k), x: r.width / 2 - (x0 + x1) / 2 * Math.max(0.22, k), y: top + (r.height - top - low) / 2 - (y0 + y1) / 2 * Math.max(0.22, k) });
   };
   useImperativeHandle(ref, () => ({ fit, focus: id => fit([id], 1.15) }));

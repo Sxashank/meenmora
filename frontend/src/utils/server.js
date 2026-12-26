@@ -186,3 +186,5 @@ export const confirmNew = (draft_id) => post("/capture/confirm-new", { draft_id 
 export async function discardDraft(draft_id) {
   await fetch(`${BASE_URL}/capture/draft/${draft_id}`, { method: "DELETE" });
 }
+
+export const gather = async topic => topic.trim() ? (await searchMemories(topic)).results : (await getMemories()).slice(0, 10);

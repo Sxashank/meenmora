@@ -15,7 +15,7 @@ const run = async (mode, f) => { const d = await db(); return new Promise((ok, n
 const store = { all: () => run("readonly", s => s.getAll()), get: id => run("readonly", s => s.get(id)), put: m => run("readwrite", s => s.put(m)), remove: id => run("readwrite", s => s.delete(id)) };
 const brain = createBrain({ embed, store });
 
-export const getMemories = () => brain.list(), captureMemory = d => brain.capture(d), editMemory = (id, d) => brain.edit(id, d), deleteMemory = id => brain.remove(id), pinMemory = id => brain.pin(id), searchMemories = q => brain.search(q), getStats = () => brain.stats(), confirmUpdate = (d, e) => brain.confirmUpdate(d, e), confirmNew = d => brain.confirmNew(d), discardDraft = d => brain.discardDraft(d);
+export const getMemories = () => brain.list(), captureMemory = d => brain.capture(d), editMemory = (id, d) => brain.edit(id, d), deleteMemory = id => brain.remove(id), pinMemory = id => brain.pin(id), searchMemories = (q, _history, _key, at) => brain.search(q, at), gather = t => brain.gather(t), restore = l => brain.restore(l), getStats = () => brain.stats(), confirmUpdate = (d, e) => brain.confirmUpdate(d, e), confirmNew = d => brain.confirmNew(d), discardDraft = d => brain.discardDraft(d);
 export async function uploadPdf(file) {
   const pdf = await import("pdfjs-dist"); pdf.GlobalWorkerOptions.workerSrc = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
   let doc; try { doc = await pdf.getDocument({ data: await file.arrayBuffer() }).promise; } catch { throw new Error("That PDF could not be opened."); }
@@ -23,7 +23,7 @@ export async function uploadPdf(file) {
   const parts = chunks(text).slice(0, 80), name = file.name.replace(/\.pdf$/i, ""); if (!parts.length) throw new Error("No text was found in that PDF. It may be a scan.");
   await brain.addAll(parts.map((content, i) => ({ title: parts.length > 1 ? `${name}, part ${i + 1}` : name, content, source: "PDF", tags: ["pdf"] }))); return { chunks_saved: parts.length };
 }
-export async function exportBrain(format) {
-  const list = await brain.list(), text = format === "md" ? toMarkdown(list) : JSON.stringify(list.map(({ related_memories: _, ...m }) => m), null, 2), a = document.createElement("a");
+export async function exportBrain(format, life) {
+  const list = await brain.list(), text = format === "md" ? toMarkdown(list) : JSON.stringify({ app: "meenmora", life, notes: list.map(({ related_memories: _, ...m }) => m) }, null, 2), a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = `meenmora-${new Date().toISOString().slice(0, 10)}.${format}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
 }
