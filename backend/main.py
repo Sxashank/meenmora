@@ -27,7 +27,7 @@ import asyncio
 
 load_dotenv()
 
-app = FastAPI(title="Mnemora Local Core API")
+app = FastAPI(title="Meenmora Local Core API")
 
 # Global Vector Queue to serialize LanceDB writes
 vector_queue = asyncio.Queue()
@@ -150,58 +150,43 @@ async def find_conflict(
     new_content: str,
     new_embedding: list,
     db_conn,
-    vector_threshold: float = 0.75,
-    fuzzy_threshold:  float = 0.75,
+    threshold: float = 0.78,
 ) -> dict | None:
     """
-    Search LanceDB for an existing memory that is very similar to
-    new_content. Returns the conflicting memory or None.
+    Look for a saved memory that says something about the same fact as new_content.
+    Returns the closest one, or None.
 
-    Threshold guide:
-      > 0.90  → almost identical (clear duplicate or typo update)
-      0.82–0.90 → same topic, different wording (likely fact update)
-      < 0.82  → related but distinct (safe to save as new)
+    Measured with all-MiniLM-L6-v2 on "title: content" pairs: the same fact with a
+    changed detail scores 0.82 or more, and different facts on one topic score 0.73
+    or less, so the line sits between them.
     """
     try:
-        import lancedb
-        lance  = lancedb.connect("lancedb_data")
-        table  = lance.open_table("memories")
-        df     = table.search(new_embedding).limit(5).to_df()
-    except Exception:
-        return None   # LanceDB unavailable — skip conflict check
-
-    if df.empty:
+        rows = search_vector_db(new_embedding, limit=5)
+    except Exception as e:
+        print("[Conflict] Vector search failed, saving without the check:", e)
         return None
 
     norm_new = normalize_typos(new_content)
-
-    for _, row in df.iterrows():
-        mem_id      = row.get("id", "")
-        mem_content = row.get("content", "")
-        # LanceDB returns _distance (lower = closer), convert to similarity
-        vec_sim     = 1.0 - float(row.get("_distance", 1.0))
-
-        if vec_sim < vector_threshold:
-            continue    # not close enough — skip
-
-        fuzzy_sim = fuzzy_ratio(norm_new, normalize_typos(mem_content))
-
-        if vec_sim >= vector_threshold or fuzzy_sim >= fuzzy_threshold:
-            existing = db_conn.execute(
-                "SELECT * FROM memories WHERE id = ?", [mem_id]
-            ).fetchone()
-            if existing:
-                existing = dict(existing)
-                return {
-                    "existing_id":      existing["id"],
-                    "existing_title":   existing["title"],
-                    "existing_content": existing["content"],
-                    "existing_date":    existing["created_at"],
-                    "existing_source":  existing["source"],
-                    "vector_sim":       round(vec_sim, 3),
-                    "fuzzy_sim":        round(fuzzy_sim, 3),
-                    "new_normalized":   norm_new,
-                }
+    for row in rows:
+        # search_vector_db uses cosine distance, so similarity is 1 - distance
+        vec_sim = 1.0 - float(row.get("_distance", 1.0))
+        if vec_sim < threshold:
+            continue
+        existing = db_conn.execute(
+            "SELECT * FROM memories WHERE id = ?", [row["id"]]
+        ).fetchone()
+        if not existing:
+            continue  # deleted from SQLite, vector not cleaned up yet
+        return {
+            "existing_id":      existing["id"],
+            "existing_title":   existing["title"],
+            "existing_content": existing["content"],
+            "existing_date":    existing["created_at"],
+            "existing_source":  existing["source"],
+            "vector_sim":       round(vec_sim, 3),
+            "fuzzy_sim":        round(fuzzy_ratio(norm_new, normalize_typos(row.get("text", ""))), 3),
+            "new_normalized":   norm_new,
+        }
     return None
 
 # Helper to query OpenAI, xAI, Groq, or Gemini models
@@ -260,7 +245,7 @@ async def startup_db():
 
 @app.get("/")
 def read_root():
-    return {"status": "running", "service": "Mnemora AI Engine"}
+    return {"status": "running", "service": "Meenmora AI Engine"}
 
 # 1. Capture Memory Endpoint
 @app.post("/capture")
@@ -902,7 +887,7 @@ async def search_memories_rag(data: SearchRequest, authorization: Optional[str] 
     context_str = "\n\n---\n\n".join(context_blocks)
     
     system_prompt = (
-        "You are Mnemora, a personalized AI memory assistant. Your job is to answer questions precisely by reading and CONNECTING facts across the memory blocks below.\n\n"
+        "You are Meenmora, a personalized AI memory assistant. Your job is to answer questions precisely by reading and CONNECTING facts across the memory blocks below.\n\n"
         "STEP-BY-STEP REASONING PROCESS:\n"
         "Step 1 - READ: Read every memory's Title and Full Memory text carefully.\n"
         "Step 2 - CHAIN: Look at the Pre-computed Entity Chains section. These tell you which memories share common concepts. Use them to connect facts across memories.\n"
@@ -947,16 +932,6 @@ async def search_memories_rag(data: SearchRequest, authorization: Optional[str] 
     
     if history_str:
         prompt = f"Previous Conversation:\n{history_str}\n\n" + prompt
-    
-    # DEBUG: Print what we are sending to the LLM
-    print("\n" + "="*60)
-    print(f"[RAG DEBUG] Query: {query}")
-    print(f"[RAG DEBUG] Memories in context: {len(final_results)}")
-    for r in final_results:
-        full = full_content_map.get(r['id'], {})
-        print(f"  - {full.get('title', r.get('title'))[:80]}")
-    print(f"[RAG DEBUG] Entity chains:\n{chain_str}")
-    print("="*60 + "\n")
     
     try:
         response_json = await query_openai(prompt, api_key, system_prompt)
@@ -1112,7 +1087,7 @@ async def get_insights(authorization: Optional[str] = Header(None)):
     if api_key and top_count > 1:
         try:
             prompt = f"Generate a single short, warm, and helpful insight for a user who has saved {top_count} memories tagged #{top_tag} this week. Make it feel like a smart assistant noticing a pattern. 1 sentence max."
-            ai_insight = await query_openai(prompt, api_key, "You are Mnemora, a personal AI memory assistant.")
+            ai_insight = await query_openai(prompt, api_key, "You are Meenmora, a personal AI memory assistant.")
             insight_text = ai_insight.strip().strip('"')
         except:
             pass
@@ -1140,7 +1115,7 @@ def export_brain(format: str = "json"):
         memories.append(m)
     
     if format == "md":
-        lines = ["# Mnemora Brain Export", f"_Exported: {datetime.now().strftime('%Y-%m-%d %H:%M')}_", ""]
+        lines = ["# Meenmora Brain Export", f"_Exported: {datetime.now().strftime('%Y-%m-%d %H:%M')}_", ""]
         for m in memories:
             lines.append(f"## {m['title']}")
             lines.append(f"**Source:** {m['source']} | **Tags:** {', '.join(m['tags'])} | **Date:** {m['created_at'][:10]}")
@@ -1149,13 +1124,13 @@ def export_brain(format: str = "json"):
             lines.append("---")
             lines.append("")
         return PlainTextResponse("\n".join(lines), media_type="text/markdown", headers={
-            "Content-Disposition": f"attachment; filename=mnemora-export-{datetime.now().strftime('%Y-%m-%d')}.md"
+            "Content-Disposition": f"attachment; filename=meenmora-export-{datetime.now().strftime('%Y-%m-%d')}.md"
         })
     
     return Response(
         content=json.dumps(memories, indent=2),
         media_type="application/json",
-        headers={"Content-Disposition": f"attachment; filename=mnemora-export-{datetime.now().strftime('%Y-%m-%d')}.json"}
+        headers={"Content-Disposition": f"attachment; filename=meenmora-export-{datetime.now().strftime('%Y-%m-%d')}.json"}
     )
 
 # 6. Weekly Digest (Topic Clustering)
@@ -1244,7 +1219,7 @@ async def morning_briefing(authorization: Optional[str] = Header(None)):
 {context}
 
 Summarize commitments, deadlines, and key decisions. Keep it brief, warm, and actionable. Start with 'Good morning'. Respond in JSON with a single 'summary' string field."""
-        result = await query_openai(prompt, api_key, "You are Mnemora, a personal memory assistant. Be concise and helpful.")
+        result = await query_openai(prompt, api_key, "You are Meenmora, a personal memory assistant. Be concise and helpful.")
         data = json.loads(result)
         briefing_val = data.get("summary", "Unable to generate briefing.")
         
@@ -1314,31 +1289,6 @@ async def ocr_image(data: dict, authorization: Optional[str] = Header(None)):
         return {"text": resp.choices[0].message.content}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
-# 13. PDF Ingestion
-@app.post("/ingest/pdf")
-async def ingest_pdf(file: UploadFile, background_tasks: BackgroundTasks, authorization: Optional[str] = Header(None)):
-    content = await file.read()
-    doc = fitz.open(stream=content, filetype="pdf")
-    chunks = []
-    for page in doc:
-        text = page.get_text()
-        if not text.strip(): continue
-        for i in range(0, len(text), 500):
-            chunks.append(text[i:i+500])
-            
-    saved = 0
-    for i, chunk in enumerate(chunks):
-        req = CaptureRequest(
-            title=f"{file.filename} (Part {i+1})",
-            content=chunk,
-            source="Docs",
-            tags=["pdf", file.filename.split(".")[0]]
-        )
-        await capture_memory(req, background_tasks, authorization)
-        saved += 1
-        
-    return {"status": "success", "chunks_saved": saved}
 
 # 4.1 Streak Endpoint
 @app.get("/streak")
