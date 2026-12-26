@@ -15,7 +15,7 @@ const run = async (mode, f) => { const d = await db(); return new Promise((ok, n
 const store = { all: () => run("readonly", s => s.getAll()), get: id => run("readonly", s => s.get(id)), put: m => run("readwrite", s => s.put(m)), remove: id => run("readwrite", s => s.delete(id)) };
 const brain = createBrain({ embed, store });
 
-export const getMemories = () => brain.list(), captureMemory = d => brain.capture(d), editMemory = (id, d) => brain.edit(id, d), deleteMemory = id => brain.remove(id), pinMemory = id => brain.pin(id), searchMemories = (q, _history, _key, at) => brain.search(q, at), gather = t => brain.gather(t), restore = l => brain.restore(l), getStats = () => brain.stats(), confirmUpdate = (d, e) => brain.confirmUpdate(d, e), confirmNew = d => brain.confirmNew(d), discardDraft = d => brain.discardDraft(d);
+export const getMemories = () => brain.list(), captureMemory = d => brain.capture(d), editMemory = (id, d) => brain.edit(id, d), deleteMemory = id => brain.remove(id), pinMemory = id => brain.pin(id), searchMemories = (q, _history, _key, at) => brain.search(q, at), gather = t => brain.gather(t), restore = l => brain.restore(l), apply = p => brain.apply(p), getStats = () => brain.stats(), confirmUpdate = (d, e) => brain.confirmUpdate(d, e), confirmNew = d => brain.confirmNew(d), discardDraft = d => brain.discardDraft(d);
 export async function uploadPdf(file) {
   const pdf = await import("pdfjs-dist"); pdf.GlobalWorkerOptions.workerSrc = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
   let doc; try { doc = await pdf.getDocument({ data: await file.arrayBuffer() }).promise; } catch { throw new Error("That PDF could not be opened."); }

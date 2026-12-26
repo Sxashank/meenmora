@@ -212,3 +212,6 @@ header{flex-wrap:wrap;gap:4px 12px;background:linear-gradient(var(--board) 78%,#
 .rewind{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 138px)}
 .what{font-size:18px}
 }
+.a.writing::after{content:"";display:inline-block;width:.5em;height:1em;margin-left:.15em;vertical-align:-.12em;border-radius:2px;background:var(--plum);animation:blink .6s infinite alternate}
+.sheet section>p{margin-top:8px}
+.file.off{opacity:.5}

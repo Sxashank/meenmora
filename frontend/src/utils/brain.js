@@ -27,6 +27,8 @@ export function chunks(text, size = 900) {
 }
 const day = d => { const x = new Date(d); return `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`; };
 
+/** How well a note fits a question: mostly meaning, partly shared words. */
+export const score = (v, question, m, [meaning, word] = [0.8, 0.3]) => dot(v, m.vector) * meaning + overlap(words(question), m.title + " " + m.content + " " + m.tags.join(" ")) * word;
 export function createBrain({ embed, store, now = () => new Date(), id = () => crypto.randomUUID() }) {
   const drafts = new Map();
   const vector = async (title, content) => (await embed([`${title}: ${content}`]))[0];
@@ -67,7 +69,7 @@ export function createBrain({ embed, store, now = () => new Date(), id = () => c
     },
     async search(query, at) {
       const every = await store.all(), all = at ? asOf(every, at) : every, none = { mode: "local", answer: all.length ? "None of your notes seem to answer that." : "You have no notes yet.", results: [], sources: [], also_found: [], confidence: "low" }; if (!all.length || !query.trim()) return none;
-      const v = (await embed([query]))[0], q = words(query), hits = all.map(m => ({ m, s: dot(v, m.vector) * 0.8 + overlap(q, m.title + " " + m.content + " " + m.tags.join(" ")) * 0.3 })).sort((a, b) => b.s - a.s), top = hits.filter(h => h.s >= Math.max(FOUND, hits[0].s * 0.72)).slice(0, 4); if (!top.length) return none;
+      const v = (await embed([query]))[0], q = words(query), hits = all.map(m => ({ m, s: score(v, query, m) })).sort((a, b) => b.s - a.s), top = hits.filter(h => h.s >= Math.max(FOUND, hits[0].s * 0.72)).slice(0, 4); if (!top.length) return none;
       const lines = top.slice(0, 3).flatMap((h, r) => sentences(h.m.content).slice(0, 12).map(s => ({ h, s, r }))), lv = await embed(lines.map(l => `${l.h.m.title}: ${l.s}`));
       lines.forEach((l, i) => { l.score = dot(v, lv[i]) * 0.7 + overlap(q, l.s) * 0.25 - l.r * 0.03; }); lines.sort((a, b) => b.score - a.score);
       const pick = lines.filter((l, i) => i < 2 && l.score > lines[0].score * 0.86), old = !at && pick[0].h.m.history?.at(-1), res = top.map(h => ({ id: h.m.id, title: h.m.title, content: h.m.content, source: h.m.source, score: Math.round(h.s * 1000) / 1000 }));
@@ -81,6 +83,11 @@ export function createBrain({ embed, store, now = () => new Date(), id = () => c
       for (let i = 0; i < ok.length; i += 8) { const part = ok.slice(i, i + 8), v = await embed(part.map(text)); for (let j = 0; j < part.length; j++) { const m = part[j], history = (Array.isArray(m.history) ? m.history : []).filter(h => h?.content && h.from && h.to), hv = history.length ? await embed(history.map(text)) : [], date = !isNaN(Date.parse(m.created_at)) ? new Date(m.created_at).toISOString() : now().toISOString();
         await store.put({ id: typeof m.id === "string" ? m.id : id(), title: m.title, content: m.content, source: m.source || "Note", url: /^https?:\/\//i.test(m.url || "") ? m.url : null, tags: Array.isArray(m.tags) && m.tags.length ? m.tags.map(String) : ["general"], created_at: date, ...(m.updated_at ? { updated_at: m.updated_at } : {}), pinned: m.pinned ? 1 : 0, vector: v[j], history: history.map((h, k) => ({ title: h.title || m.title, content: h.content, from: h.from, to: h.to, vector: hv[k] })) }); } }
       return { restored: ok.length };
+    },
+    /** Applies a merge from another device: full notes replace what is here. */
+    async apply({ put, remove }) {
+      for (const m of put) { const [v, ...hv] = await embed([m, ...(m.history || [])].map(x => `${x.title}: ${x.content}`)); await store.put({ ...m, related_memories: undefined, vector: v, ...(m.history ? { history: m.history.map((h, i) => ({ ...h, vector: hv[i] })) } : {}) }); }
+      for (const i of remove) await store.remove(i); return { changed: put.length, removed: remove.length };
     },
     async stats() {
       const all = await store.all(), t = now(), days = new Set(all.map(m => day(m.created_at))), tags = {}, sources = {}; let streak = 0; const d = new Date(t); if (!days.has(day(d))) d.setDate(d.getDate() - 1); while (days.has(day(d))) { streak++; d.setDate(d.getDate() - 1); }

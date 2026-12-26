@@ -34,6 +34,9 @@ It is not smarter than they are. It won't write an essay or reason about your no
 - **People:** everyone your notes mention, what you know, and what is open between you.
 - **Which one is right?** Both versions side by side with the changed words marked.
 - **Hand it to an AI:** pick the notes, see the exact text, copy. Notes that look private start unticked.
+- **Personal assistant:** connect a model running on your own computer through [Ollama](https://ollama.com). It answers from your notes, names the note behind each fact, and says so when you haven't written something down. Promises it leaves out are listed anyway, because those are found by rule.
+- **From your meetings:** my [AI Meeting Assistant](https://github.com/Sxashank/ai-meeting-assistantt) sends promises and decisions straight here. You choose which to keep.
+- **Two devices, no account:** move everything in one file locked with your passphrase. The newer version wins, and the older text stays in the note's past.
 - PDFs, tags, search, and a full JSON backup you can bring back.
 
 Promises, dates and people are found with written rules in English, so unusual phrasing can be missed. The time slider and restoring a backup are in the browser version only.
@@ -77,6 +80,22 @@ npm run dev
 ```
 
 For the extension, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick `chrome-ext/`.
+
+## How well does it find things?
+
+Tested on [LongMemEval-S](https://github.com/xiaowu0162/LongMemEval) (ICLR 2025). Each question has one or more answers hidden in about 48 past conversations. On 109 questions, spread over all six types:
+
+| Search | Right conversation first | In the top five | Every part in the top five |
+|---|---|---|---|
+| **Meenmora** | **89.9%** | **98.2%** | **92.7%** |
+| Meaning only | 85.3% | 97.2% | 87.2% |
+| Words only | 74.3% | 86.2% | 74.3% |
+
+This measures finding the right notes, not the written answer, so it can't be compared with the answer scores other memory tools publish. With 109 questions, a gap of a few points could be chance. A cleverer ranking I tried did no better, so I left it out. To repeat it, see `frontend/bench`.
+
+## The assistant and your privacy
+
+The model runs on your computer and reads only the notes found for your question. To use it from a hosted copy of Meenmora, start Ollama with `OLLAMA_ORIGINS` set to that site's address. Small models still make mistakes, so check the note shown under the answer.
 
 ## How contradictions are found
 
