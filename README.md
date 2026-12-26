@@ -83,15 +83,15 @@ For the extension, open `chrome://extensions`, turn on Developer mode, choose **
 
 ## How well does it find things?
 
-Tested on [LongMemEval-S](https://github.com/xiaowu0162/LongMemEval) (ICLR 2025). Each question has one or more answers hidden in about 48 past conversations. On 109 questions, spread over all six types:
+Tested on [LongMemEval-S](https://github.com/xiaowu0162/LongMemEval) (ICLR 2025). Each question has one or more answers hidden in about 48 past conversations. On 120 questions, spread over all six types:
 
 | Search | Right conversation first | In the top five | Every part in the top five |
 |---|---|---|---|
-| **Meenmora** | **89.9%** | **98.2%** | **92.7%** |
-| Meaning only | 85.3% | 97.2% | 87.2% |
-| Words only | 74.3% | 86.2% | 74.3% |
+| **Meenmora** | **89.2%** | **98.3%** | **92.5%** |
+| Meaning only | 85.0% | 97.5% | 86.7% |
+| Words only | 74.2% | 86.7% | 74.2% |
 
-This measures finding the right notes, not the written answer, so it can't be compared with the answer scores other memory tools publish. With 109 questions, a gap of a few points could be chance. A cleverer ranking I tried did no better, so I left it out. To repeat it, see `frontend/bench`.
+This measures finding the right notes, not the written answer, so it can't be compared with the answer scores other memory tools publish. With 120 questions, a gap of a few points could be chance. A cleverer ranking I tried did no better, so I left it out. To repeat it, see `frontend/bench`.
 
 ## The assistant and your privacy
 
